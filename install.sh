@@ -52,8 +52,11 @@ fi
 
 # Test
 echo ""
-if [ "$(echo "${SEARCH_PROVIDER:-searxng}" | tr '[:upper:]' '[:lower:]')" = "tavily" ]; then
+PROVIDER="$(echo "${SEARCH_PROVIDER:-searxng}" | tr '[:upper:]' '[:lower:]')"
+if [ "$PROVIDER" = "tavily" ]; then
     echo "Tavily mode — skip SearxNG check"
+elif [ "$PROVIDER" = "specstream" ]; then
+    echo "SpecStream mode — skip SearxNG check"
 else
     echo "Testing connection to SearxNG at ${SEARXNG_URL:-http://localhost:8080} ..."
     if python3 "$SCRIPT_DIR/scripts/core.py" "test" --num 1 &>/dev/null; then

@@ -70,5 +70,69 @@ class TavilyTests(unittest.TestCase):
         self.assertIn("TAVILY_API_KEY", str(cm.exception))
 
 
+class SpecStreamTests(unittest.TestCase):
+    OK = (
+        '{"data": {"sources": ['
+        '{"url": "https://a", "title": "A", "snippet": "s", "published": "2026-01-02", "highlights": ["x"]},'
+        '{"url": "https://b", "title": "B", "snippet": "", "published": null, "highlights": ["h1", "h2"]},'
+        '{"title": "no url"}'
+        ']}}'
+    )
+
+    def _run(self, out, rc=0, env=None, **kw):
+        env = {"SPECSTREAM_API_KEY": "k"} if env is None else env
+        with mock.patch.dict(os.environ, env, clear=True):
+            with mock.patch("subprocess.run", return_value=_proc(rc=rc, out=out)) as run:
+                return core.specstream_search("q", **kw), run
+
+    def test_missing_key(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(RuntimeError) as cm:
+                core.specstream_search("q")
+        self.assertIn("SPECSTREAM_API_KEY", str(cm.exception))
+
+    def test_reads_sources_inside_data(self):
+        results, _ = self._run(self.OK + "\n200")
+        self.assertEqual([r["url"] for r in results], ["https://a", "https://b"])
+        self.assertEqual(results[0], {"title": "A", "url": "https://a", "content": "s", "published": "2026-01-02"})
+        self.assertEqual(results[1]["content"], "h1 h2")
+        self.assertIsNone(results[1]["published"])
+
+    def test_top_level_sources_ignored(self):
+        results, _ = self._run('{"sources": [{"url": "https://a"}]}\n200')
+        self.assertEqual(results, [])
+
+    def test_request_and_key_not_in_argv(self):
+        _, run = self._run(self.OK + "\n200", num=50)
+        argv = run.call_args[0][0]
+        url = argv[-1]
+        self.assertTrue(url.startswith("https://api.specstream.ai/v1/web-search?"))
+        self.assertIn("num=20", url)
+        self.assertIn("speed=fast", url)
+        self.assertFalse(any("Bearer" in a for a in argv))
+        self.assertEqual(run.call_args[1]["input"], "Authorization: Bearer k\n")
+
+    def test_error_message_surfaced(self):
+        body = '{"error": {"code": "insufficient_credit", "message": "Out of credit", "details": {}}}'
+        with self.assertRaises(RuntimeError) as cm:
+            self._run(body + "\n402")
+        self.assertIn("Out of credit", str(cm.exception))
+        self.assertIn("402", str(cm.exception))
+
+    def test_non_json(self):
+        with self.assertRaises(RuntimeError) as cm:
+            self._run("<html>bad gateway</html>\n502")
+        self.assertIn("without JSON", str(cm.exception))
+
+    def test_curl_failure(self):
+        with self.assertRaises(RuntimeError) as cm:
+            self._run("", rc=28)
+        self.assertIn("curl failed", str(cm.exception))
+
+    def test_provider_switch(self):
+        with mock.patch.dict(os.environ, {"SEARCH_PROVIDER": "SpecStream"}):
+            self.assertEqual(core._get_search_provider(), "specstream")
+
+
 if __name__ == "__main__":
     unittest.main()

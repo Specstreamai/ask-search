@@ -31,21 +31,23 @@ A small Python CLI (`ask-search`) plus an MCP server. For people running AI agen
 ## Environment variables
 
 - `SEARXNG_URL` — SearxNG endpoint (default `http://localhost:8080`)
-- `SEARCH_PROVIDER` — `searxng` (default) or `tavily`
+- `SEARCH_PROVIDER` — `searxng` (default), `tavily` or `specstream`
 - `TAVILY_API_KEY` — required when `SEARCH_PROVIDER=tavily`
+- `SPECSTREAM_API_KEY` — required when `SEARCH_PROVIDER=specstream`
 
 ## MCP tools
 
 - `web_search` — search via SearxNG
 - `web_search_news` — news search via SearxNG
 - `web_search_tavily` — search via Tavily (needs `TAVILY_API_KEY`)
+- `web_search_specstream` — search via SpecStream (needs `SPECSTREAM_API_KEY`)
 
 The MCP server needs Python 3.10+ and `pip install mcp`.
 
 ## Limitations
 
 - Requires a SearxNG instance with `json` in `search.formats`.
-- In Tavily mode, `--engines`, `--lang` and `--categories` are ignored.
+- In Tavily and SpecStream modes, `--engines`, `--lang` and `--categories` are ignored.
 - Fetching full pages (deep-dive) can be blocked by the target site's anti-bot measures.
 
 ## Links

@@ -14,8 +14,9 @@ Usage:
 
 Environment:
   SEARXNG_URL       SearxNG endpoint (default: http://localhost:8080)
-  SEARCH_PROVIDER   "searxng" (default) or "tavily"
+  SEARCH_PROVIDER   "searxng" (default), "tavily" or "specstream"
   TAVILY_API_KEY    Tavily API key (required when SEARCH_PROVIDER=tavily)
+  SPECSTREAM_API_KEY SpecStream API key (required when SEARCH_PROVIDER=specstream)
 """
 import sys, json, urllib.parse, argparse, os, subprocess
 
@@ -38,6 +39,48 @@ def tavily_search(query, num=10):
     client = TavilyClient(api_key=api_key)
     response = client.search(query=query, max_results=min(num, 20), search_depth="basic")
     return response.get("results", [])
+
+# --- SpecStream support (opt-in via SEARCH_PROVIDER=specstream + SPECSTREAM_API_KEY) ---
+
+SPECSTREAM_URL = "https://api.specstream.ai/v1/web-search"
+
+def specstream_search(query, num=10):
+    """Search via SpecStream API (fast tier). Requires SPECSTREAM_API_KEY."""
+    api_key = os.environ.get("SPECSTREAM_API_KEY")
+    if not api_key:
+        raise RuntimeError("SPECSTREAM_API_KEY env var is not set")
+    num = max(1, min(num, 20))
+    params = {"q": query, "num": num, "speed": "fast"}
+    url = SPECSTREAM_URL + "?" + urllib.parse.urlencode(params)
+    # The auth header is read from stdin so the key does not show up in the process list
+    result = subprocess.run(
+        ["curl", "-sS", "--max-time", "30", "-H", "@-", "-w", "\n%{http_code}", url],
+        input=f"Authorization: Bearer {api_key}\n",
+        capture_output=True, text=True, timeout=35
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"curl failed: {result.stderr[:200]}")
+    body, _, status = result.stdout.rpartition("\n")
+    try:
+        data = json.loads(body)
+    except json.JSONDecodeError:
+        raise RuntimeError(f"SpecStream returned HTTP {status} without JSON: {body[:120]}")
+    if not status.startswith("2") or "error" in data:
+        err = data.get("error") or {}
+        msg = err.get("message") if isinstance(err, dict) else str(err)
+        raise RuntimeError(f"SpecStream error (HTTP {status}): {msg or body[:120]}")
+    results = []
+    for s in (data.get("data") or {}).get("sources") or []:
+        if not s.get("url"):
+            continue
+        content = s.get("snippet") or " ".join(s.get("highlights") or [])
+        results.append({
+            "title": s.get("title") or "",
+            "url": s["url"],
+            "content": content,
+            "published": s.get("published"),
+        })
+    return results[:num]
 
 def _search_url():
     base = os.environ.get("SEARXNG_URL", "http://localhost:8080")
@@ -106,6 +149,8 @@ def main():
         provider = _get_search_provider()
         if provider == "tavily":
             results = tavily_search(args.query, args.num)
+        elif provider == "specstream":
+            results = specstream_search(args.query, args.num)
         else:
             results = search(args.query, args.num, args.engines, args.lang, args.categories)
     except Exception as e:

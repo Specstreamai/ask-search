@@ -44,3 +44,5 @@ bash install.sh            # installs the `ask-search` command (sudo, or: bash i
 ```
 
 Optional Tavily backend: `SEARCH_PROVIDER=tavily` + `TAVILY_API_KEY` (`--engines/--lang/--categories` are ignored in this mode).
+
+Optional SpecStream backend: `SEARCH_PROVIDER=specstream` + `SPECSTREAM_API_KEY` (`--engines/--lang/--categories` are ignored in this mode).
